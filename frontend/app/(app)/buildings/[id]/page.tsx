@@ -5,7 +5,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { Badge, Card, Kpi, Note, PageHeader, Q, Table, Td, Empty } from "@/components/ui";
 import { BandChart, Bars } from "@/components/charts";
-import { inr, ist, istHour, n0, n1, n2, ZONE_COLOR } from "@/lib/format";
+import { inr, ist, istHour, n0, n1, ZONE_COLOR } from "@/lib/format";
 import { Gauge, Snowflake, Zap, Building2 } from "lucide-react";
 
 export default function BuildingPage() {

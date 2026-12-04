@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Badge, Card, Loading, Note, PageHeader, Q, Segmented, Empty } from "@/components/ui";
 import { LineSeries } from "@/components/charts";
-import { ist, istHour, n0, n1 } from "@/lib/format";
+import { ist, n0, n1 } from "@/lib/format";
 
 const CampusMap = dynamic(() => import("@/components/maps/CampusMap"), { ssr: false, loading: () => <Loading h={560} /> });
 const LEGEND = [["#16a34a", "Normal"], ["#eab308", "Higher than expected"], ["#dc2626", "Active anomaly"], ["#94a3b8", "No data"]];

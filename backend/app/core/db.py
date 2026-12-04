@@ -1,14 +1,16 @@
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
-from .config import settings
+from .config import settings, production_config_errors
 
 _is_sqlite = settings.DATABASE_URL.startswith("sqlite")
-if settings.ENVIRONMENT == "production" and _is_sqlite:
-    raise RuntimeError("ENVIRONMENT=production requires a PostgreSQL DATABASE_URL; refusing to fall back to SQLite.")
+_errors = production_config_errors(settings)
+if _errors:
+    raise RuntimeError(" ".join(_errors))
 _url = settings.DATABASE_URL.replace("postgres://", "postgresql://", 1)
 if _url.startswith("postgresql://"):
     _url = _url.replace("postgresql://", "postgresql+psycopg://", 1)
-engine = create_engine(_url, connect_args={"check_same_thread": False} if _is_sqlite else {}, pool_pre_ping=True)
+engine = create_engine(_url, connect_args={"check_same_thread": False} if _is_sqlite else {"connect_timeout": settings.DB_CONNECT_TIMEOUT},
+                       pool_pre_ping=True)
 if _is_sqlite:
     @event.listens_for(engine, "connect")
     def _fk(conn, _):

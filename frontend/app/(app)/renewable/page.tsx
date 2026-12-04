@@ -5,7 +5,7 @@ import { Battery, Sun, Wind } from "lucide-react";
 import { api, canManage, getUser } from "@/lib/api";
 import { Btn, Card, Kpi, Note, PageHeader, Q, Table, Td, Badge } from "@/components/ui";
 import { Bars, LineSeries } from "@/components/charts";
-import { istDay, istHour, n0, n1 } from "@/lib/format";
+import { istHour, n0, n1 } from "@/lib/format";
 
 export default function Renewable() {
   const user = getUser(); const qc = useQueryClient();

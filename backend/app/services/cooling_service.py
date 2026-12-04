@@ -23,6 +23,7 @@ def analysis(db: Session, days=14, zone_ids=None, building_id=None):
     start_h = int(common.get_setting(db, "operating_start_hour", 8)); end_h = int(common.get_setting(db, "operating_end_hour", 18))
     f = _frame(db, days); bmap = common.building_map(db)
     tariff = common.get_setting(db, "electricity_tariff", 6.0)
+    sb = common.get_setting(db, "setback_min_fraction", 0.25)  # same setback floor as optimize(), so both estimates agree
     out = []
     for bid, g in f.groupby("building_id"):
         b, zt = bmap[bid]
@@ -40,13 +41,13 @@ def analysis(db: Session, days=14, zone_ids=None, building_id=None):
             building_id=bid, code=b.code, building=b.building_name, zone=zt, building_type=b.building_type,
             cooling_kwh=total_cool, total_kwh=total, hvac_share_pct=total_cool / total * 100 if total else 0,
             after_hours_cooling_kwh=float(ah.cooling.sum()), after_hours_cooling_hours=int(len(ah)),
-            est_saving_kwh=float(ah.cooling.sum() * (1 - 0.25)), est_saving_cost=float(ah.cooling.sum() * 0.75 * tariff),
+            est_saving_kwh=float(ah.cooling.sum() * (1 - sb)), est_saving_cost=float(ah.cooling.sum() * (1 - sb) * tariff),
             comfort_in_range_pct=comfort, avg_indoor_temp_occupied=float(occ_hrs.indoor.mean()) if len(occ_hrs) else None,
             schedule_flag=bool(float(ah.cooling.sum()) > 0.08 * max(total_cool, 1) and len(ah) >= 20),
             occupancy_basis=str(g.occupancy_basis.dropna().iloc[0]) if g.occupancy_basis.notna().any() else "none",
             assumptions="After-hours = outside configured operating hours (or weekend) with occupancy < 5% of capacity "
                         "(occupancy is " + ("schedule-based, not observed" if zt == "Academic" else "estimated") + "). "
-                        "Saving assumes cooling can be set back to 25% outside hours: an ESTIMATE, not a measured result."))
+                        f"Saving assumes cooling can be set back to {sb:.0%} outside hours (flat tariff): an ESTIMATE, not a measured result."))
     return sorted(out, key=lambda r: -r["after_hours_cooling_kwh"])
 
 

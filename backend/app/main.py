@@ -34,7 +34,8 @@ app = FastAPI(title="GRIDWISE AI API", version="1.0.0", lifespan=lifespan,
 from .core.cache import ResponseCache
 app.add_middleware(ResponseCache)  # added before CORS so CORS headers wrap cached responses too
 origins = [settings.FRONTEND_URL, "http://localhost:3000", "http://127.0.0.1:3000"] + [o for o in settings.EXTRA_CORS_ORIGINS.split(",") if o]
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_origin_regex=r"https://gridwise-ai[a-z0-9-]*\.vercel\.app",
+# Exact origins only by default. Preview-deployment patterns must be opted into explicitly via CORS_ORIGIN_REGEX.
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
                    allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "X-Device-Key"])
 for r in (auth.router, campus.router, energy.router, intel.router, ops.router):
     app.include_router(r)

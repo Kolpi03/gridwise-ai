@@ -52,7 +52,12 @@ export default function Anomalies() {
         </Card>
       </div>
       <Card className="mt-6" title="Detector evaluation" subtitle="Against injected SIMULATED anomalies at hourly granularity">
-        <Q q={ev}>{(r: any) => <p className="text-sm text-ink2">Flags: <b>{r.total_flags}</b> · precision <b>{(r.precision * 100).toFixed(1)}%</b> · recall <b>{(r.recall * 100).toFixed(1)}%</b> (TP {r.tp}, FP {r.fp}, FN {r.fn}). Real-world performance will differ and needs tuning on authorised meter data.</p>}</Q>
+        <Q q={ev}>{(r: any) => (<div className="space-y-3">
+          <p className="text-sm text-ink2">Flags: <b>{r.total_flags}</b> · precision <b>{(r.precision * 100).toFixed(1)}%</b> · recall <b>{(r.recall * 100).toFixed(1)}%</b>{r.f1 != null && <> · F1 <b>{(r.f1 * 100).toFixed(1)}%</b></>} (TP {r.tp}, FP {r.fp}, FN {r.fn}{r.tn != null && `, TN ${r.tn}`}). Real-world performance will differ and needs tuning on authorised meter data.</p>
+          {r.standalone && <Table head={["Detector (on its own)", "Precision", "Recall", "F1", "TP", "FP"]}>{Object.entries(r.standalone).map(([k, v]: any) => (
+            <tr key={k}><Td>{k.replaceAll("_", " ")}</Td><Td>{(v.precision * 100).toFixed(1)}%</Td><Td>{(v.recall * 100).toFixed(1)}%</Td><Td>{(v.f1 * 100).toFixed(1)}%</Td><Td>{v.tp}</Td><Td>{v.fp}</Td></tr>))}</Table>}
+          {r.note && <Note tone="warn">{r.note}</Note>}
+        </div>)}</Q>
       </Card>
     </>
   );

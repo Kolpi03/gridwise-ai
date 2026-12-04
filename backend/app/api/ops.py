@@ -160,7 +160,8 @@ async def http_ingest(request: Request, x_device_key: str | None = Header(None),
     except Exception:
         return JSONResponse(dict(status="rejected", reason="body is not JSON"), 400)
     r = ingest(db, body, x_device_key, settings.SECRET_KEY)
-    A.invalidate()
+    if r["status"] == "stored":  # rejected/duplicate (incl. unauthenticated) requests must not force an analytics rebuild
+        A.invalidate()
     return JSONResponse(r, {"stored": 201, "duplicate": 200, "rejected": 401 if "authentication" in r.get("reason", "") else 422}[r["status"]])
 
 
@@ -186,6 +187,10 @@ def patch_user(uid: int, body: UserPatch, u: User = Depends(require(*ADMIN)), db
     ch = body.model_dump(exclude_unset=True)
     if uid == u.id and (ch.get("is_active") is False or ("role" in ch and ch["role"] != "super_admin")):
         raise HTTPException(409, "You cannot demote or deactivate your own account")
+    if ch.get("assigned_zone_id") is not None and not db.get(Zone, ch["assigned_zone_id"]):
+        raise HTTPException(422, "assigned_zone_id does not exist")
+    if ch.get("role", t.role) == "zone_manager" and not ch.get("assigned_zone_id", t.assigned_zone_id):
+        raise HTTPException(422, "zone_manager requires a valid assigned_zone_id")
     if "password" in ch:
         t.password_hash = hash_password(ch.pop("password"))
     for k, v in ch.items():
@@ -256,6 +261,8 @@ def patch_settings(body: dict, u: User = Depends(require(*ADMIN)), db: Session =
             raise HTTPException(422, f"{k} must be >= 0")
         if k == "setback_min_fraction" and val > 1:
             raise HTTPException(422, "setback_min_fraction must be <= 1")
+        if (k == "operating_start_hour" and val > 23) or (k == "operating_end_hour" and not 1 <= val <= 24):
+            raise HTTPException(422, f"{k} must be a local hour (start 0-23, end 1-24)")
         s = db.get(Setting, k)
         if s:
             s.value = str(val)

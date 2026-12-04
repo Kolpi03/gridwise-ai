@@ -278,3 +278,43 @@ def test_cache_is_shared_across_sessions_of_the_same_user_only(client):
     assert client.get(p, headers=a2).headers.get("x-cache") == "HIT"
     other = login(client, "viewer@gridwise.demo")
     assert client.get(p, headers=other).headers.get("x-cache") == "MISS"             # a different user never reuses it
+
+
+def test_campus_clock_not_moved_by_a_single_live_reading(client, admin):
+    """One meter reporting 'now' (IoT simulator / test ingestion) must not move the campus as-of time past the
+    simulated history; otherwise every dashboard window empties and the solar backtest fails."""
+    from backend.app.core.db import SessionLocal
+    from backend.app.services import common
+    with SessionLocal() as db:
+        ts = dt.datetime.now(dt.timezone.utc).replace(second=11, microsecond=0)
+        p = _payload("MTR-HST-03", ts)
+        assert client.post("/api/iot/ingest", json=p, headers={"X-Device-Key": device_key("test-secret-key", "MTR-HST-03")}).status_code == 201
+        assert common.data_now(db) < ts.replace(tzinfo=None) - dt.timedelta(days=1)
+    assert client.get("/api/renewable/overview", headers=admin).status_code == 200
+
+
+def test_rejected_ingestion_does_not_invalidate_analytics_cache(client, admin):
+    from backend.app.services import analytics as A
+    client.get("/api/energy/overview?days=7", headers=admin)                    # builds the cached frame
+    assert A._cache["df"] is not None
+    r = client.post("/api/iot/ingest", json=_payload("MTR-ACD-02", dt.datetime.now(dt.timezone.utc)), headers={"X-Device-Key": "wrong"})
+    assert r.status_code == 401 and A._cache["df"] is not None                 # unauthenticated noise cannot force rebuilds
+
+
+def test_login_throttled_after_repeated_failures(client, admin):
+    bad = {"email": "nobody-throttle@example.org", "password": "wrong-password-x"}
+    codes = [client.post("/api/auth/login", json=bad).status_code for _ in range(6)]
+    assert codes[:5] == [401] * 5 and codes[5] == 429
+    assert client.post("/api/auth/login", json={"email": "viewer@gridwise.demo", "password": "Gridwise#Demo1"}).status_code == 200  # other accounts unaffected
+
+
+def test_user_and_settings_patch_validation(client, admin):
+    users = client.get("/api/users", headers=admin).json()["items"]
+    viewer = next(u for u in users if u["email"] == "viewer@gridwise.demo")
+    assert client.patch(f"/api/users/{viewer['id']}", json={"role": "zone_manager"}, headers=admin).status_code == 422   # zone required
+    assert client.patch(f"/api/users/{viewer['id']}", json={"assigned_zone_id": 99999}, headers=admin).status_code == 422
+    assert client.patch("/api/settings", json={"operating_start_hour": 30}, headers=admin).status_code == 422
+    assert client.patch("/api/settings", json={"operating_end_hour": 0}, headers=admin).status_code == 422
+    b = client.get("/api/buildings", headers=admin).json()["items"][0]
+    assert client.patch(f"/api/buildings/{b['id']}", json={"location_latitude": 123}, headers=admin).status_code == 422
+    assert client.get("/api/cooling/analysis?days=100000", headers=admin).status_code == 422

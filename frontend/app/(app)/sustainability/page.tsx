@@ -6,7 +6,7 @@ import { Cloud, Leaf, Sun, TrendingDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { Card, Kpi, Note, PageHeader, Q, Select } from "@/components/ui";
 import { Bars } from "@/components/charts";
-import { compact, n0, n2, ZONE_COLOR } from "@/lib/format";
+import { compact, n0, n2 } from "@/lib/format";
 
 export default function Sustainability() {
   const [days, setDays] = useState("30");

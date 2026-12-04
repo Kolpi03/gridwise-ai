@@ -1,7 +1,9 @@
+import json
 import numpy as np, pandas as pd, joblib
 from ml.data_generation.generate import generate
 from ml.forecasting import train as T
-from ml.common import MODELS, metrics, smape
+from ml.common import MODELS, REPORTS, metrics, smape
+from ml.serialization import dump_bundle, load_bundle, XGB_KEY
 from ml.anomaly_detection.detect import detect
 from ml.renewable.solar import solar_hourly
 
@@ -66,7 +68,7 @@ def test_baseline_comparison_and_metrics():
 
 def test_saved_model_serialization_and_output_schema():
     for hz in ("1_hour", "24_hours", "7_days"):
-        b = joblib.load(MODELS / f"demand_{hz}.joblib")
+        b = load_bundle(MODELS / f"demand_{hz}.joblib")       # the same loader the API uses
         assert {"model", "features", "version", "resid_std", "bld_mean"} <= set(b)
         X = pd.DataFrame([{k: 1.0 for k in b["features"]}])
         p = b["model"].predict(X)
@@ -74,7 +76,7 @@ def test_saved_model_serialization_and_output_schema():
 
 
 def test_saved_model_reproducible_predictions():
-    b = joblib.load(MODELS / "demand_24_hours.joblib")
+    b = load_bundle(MODELS / "demand_24_hours.joblib")
     X = pd.DataFrame([{k: float(i) for i, k in enumerate(b["features"])}])
     assert b["model"].predict(X)[0] == b["model"].predict(X)[0]
 
@@ -96,3 +98,62 @@ def test_solar_forecast_inputs_and_night_zero():
     _, d = generate(seed=5, days=10)
     s = solar_hourly(d)
     assert s[s.hour.isin([0, 1, 2, 23])].y.max() < 1e-6 and s.y.max() > 100
+
+
+def test_xgboost_bundle_is_portable_and_round_trips(tmp_path):
+    """XGBoost must not be stored as a pickled memory snapshot (its RNG state text is C++-stdlib specific, so a Linux
+    pickle fails to load on Windows). The stored bundle holds portable UBJSON bytes and predictions survive a round trip."""
+    from xgboost import XGBRegressor
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.random((300, 4)), columns=list("abcd")); y = X.a * 3 + X.b
+    m = XGBRegressor(n_estimators=20, max_depth=3, random_state=42).fit(X, y)
+    dump_bundle(dict(model=m, version="t"), tmp_path / "b.joblib")
+    raw = joblib.load(tmp_path / "b.joblib")
+    assert isinstance(raw["model"], dict) and XGB_KEY in raw["model"]          # no pickled booster inside
+    b = load_bundle(tmp_path / "b.joblib")
+    np.testing.assert_array_equal(b["model"].predict(X), m.predict(X))
+    for hz in ("24_hours", "7_days"):                                          # committed artifacts use the portable form
+        stored = joblib.load(MODELS / f"demand_{hz}.joblib")
+        if type(load_bundle(MODELS / f"demand_{hz}.joblib")["model"]).__name__ == "XGBRegressor":
+            assert XGB_KEY in stored["model"]
+
+
+def test_lags_are_time_based_when_history_has_gaps():
+    _, d = generate(seed=3, days=12)
+    h = T.hourly(d)
+    gap = h.ts.sort_values().unique()[200]
+    h = h[h.ts != gap].reset_index(drop=True)                                  # one missing hour for every building
+    f = T.make_features(h, 24, h.groupby("building_id").y.mean().to_dict())
+    g = h[h.building_id == "ACD-01"].set_index("ts").y
+    assert not (f.ts == gap + pd.Timedelta(hours=24)).any()                    # its lag is unknown -> row dropped
+    row = f[(f.building_id == "ACD-01") & (f.ts == gap + pd.Timedelta(hours=25))].iloc[0]
+    assert np.isclose(row.lag_a, g[row.ts - pd.Timedelta(hours=24)])           # not shifted by row position
+
+
+def test_occupancy_profile_distinguishes_working_days_from_weekends():
+    from ml.forecasting.exogenous import OccupancyProfile, IST
+    ts = pd.date_range("2026-09-01", periods=24 * 14, freq="h")                # naive UTC
+    lt = ts + IST
+    occ = np.where((lt.day_of_week < 5) & (lt.hour >= 9) & (lt.hour < 17), 500, 10)
+    o = pd.DataFrame(dict(building_id=1, timestamp=ts, occupancy=occ))
+    p = OccupancyProfile(o, ts[-1], holidays=set())
+    assert p.at(1, pd.Timestamp("2026-09-16 11:00")) == 500                   # Wednesday 11:00 local
+    assert p.at(1, pd.Timestamp("2026-09-20 11:00")) == 10                    # Sunday 11:00 local
+    assert p.at(1, pd.Timestamp("2026-09-16 11:00")) != p.at(1, pd.Timestamp("2026-09-20 11:00"))
+    hol = OccupancyProfile(o, ts[-1], holidays={"2026-09-16"})
+    assert hol.at(1, pd.Timestamp("2026-09-16 11:00")) == 10                  # listed holiday behaves like an off day
+
+
+def test_saved_artifacts_reproduce_reported_metrics():
+    """Artifact <-> report <-> pipeline consistency on the reproducible simulated dataset (seed 42)."""
+    from ml.common import load_readings
+    rep = json.loads((REPORTS / "forecast_evaluation.json").read_text())
+    h = T.hourly(load_readings()); a, b = T.split_bounds(h.ts)
+    for name, hz in T.HORIZONS.items():
+        bundle = load_bundle(MODELS / f"demand_{name}.joblib")
+        te = T.make_features(h, hz, bundle["bld_mean"]); te = te[te.ts >= b]
+        sel = rep["horizons"][name]["selected_by_validation_rmse"]
+        assert bundle["name"] == sel
+        got = metrics(te.y, bundle["model"].predict(te[T.FEATURES]))
+        assert np.isclose(got["rmse"], rep["horizons"][name][sel]["rmse"], rtol=1e-6)
+        assert np.isclose(got["mae"], rep["horizons"][name][sel]["mae"], rtol=1e-6)

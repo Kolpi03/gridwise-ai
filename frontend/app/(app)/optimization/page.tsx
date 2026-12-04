@@ -15,7 +15,7 @@ export default function Optimization() {
   const id = sel ?? runs.data?.items?.[0]?.id;
   const det = useQuery({ queryKey: ["run", id], queryFn: () => api("/api/optimization/" + id), enabled: !!id });
   const run = useMutation({ mutationFn: () => api("/api/optimization/run", { method: "POST", body: { peak_penalty: Number(pp), waste_lambda: Number(wl), peak_cap_kw: cap ? Number(cap) : null } }),
-    onSuccess: (r: any) => { r.status === "infeasible" ? toast.warning("No feasible schedule for these constraints") : toast.success("Optimisation complete"); setSel(r.id); qc.invalidateQueries({ queryKey: ["runs"] }); qc.invalidateQueries({ queryKey: ["run"] }); }, onError: (e: any) => toast.error(e.message) });
+    onSuccess: (r: any) => { if (r.status === "infeasible") toast.warning("No feasible schedule for these constraints"); else toast.success("Optimisation complete"); setSel(r.id); qc.invalidateQueries({ queryKey: ["runs"] }); qc.invalidateQueries({ queryKey: ["run"] }); }, onError: (e: any) => toast.error(e.message) });
   const approve = useMutation({ mutationFn: () => api(`/api/optimization/${id}/approve`, { method: "POST" }), onSuccess: () => { toast.success("Approved as a recommendation (no equipment is controlled)"); qc.invalidateQueries({ queryKey: ["run"] }); qc.invalidateQueries({ queryKey: ["runs"] }); }, onError: (e: any) => toast.error(e.message) });
   return (
     <>

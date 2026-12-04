@@ -1,9 +1,10 @@
 """Solar forecasting (SIMULATED generation). Baseline = hour-of-day mean; RF; XGBoost."""
 import json, datetime as dt
-import numpy as np, pandas as pd, joblib
+import numpy as np, pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
 from ml.common import load_readings, metrics, MODELS, REPORTS
+from ml.serialization import dump_bundle
 
 from ml.renewable.constants import FEATURES, CAPACITY_KW  # noqa: E402  (simulated installed capacity)
 
@@ -34,7 +35,7 @@ def train_solar(df=None, version="v1"):
         res[k]["val"] = metrics(va.y, m.predict(va[FEATURES]))
         res[k]["resid_std"] = float(np.std(va.y - m.predict(va[FEATURES]))); fitted[k] = m
     best = min(fitted, key=lambda k: res[k]["val"]["rmse"]); res["selected_by_validation_rmse"] = best
-    joblib.dump(dict(model=fitted[best], features=FEATURES, resid_std=res[best]["resid_std"],
+    dump_bundle(dict(model=fitted[best], features=FEATURES, resid_std=res[best]["resid_std"],
                      version=f"solar-{best}-{version}"), MODELS / "solar.joblib")
     rep = dict(version=version, trained_at=dt.datetime.now(dt.timezone.utc).isoformat(),
                dataset="SIMULATED solar generation", metrics=res,

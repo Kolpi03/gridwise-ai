@@ -21,6 +21,7 @@ def client():
     from backend.app.main import app
     with TestClient(app) as c:
         yield c
+    engine.dispose()  # release pooled SQLite handles first: Windows cannot delete a file that is still open
     TEST_DB.unlink(missing_ok=True)
 
 

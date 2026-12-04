@@ -11,7 +11,7 @@ const FIELDS: [string, string, string][] = [
   ["grid_emissions_factor", "Grid emissions factor (kg CO₂e / kWh)", "Assumption: replace with an official value"],
   ["electricity_tariff", "Flat electricity tariff (₹ / kWh)", "Fallback; slab tariffs below take precedence"],
   ["reporting_period_days", "Default reporting period (days)", ""], ["operating_start_hour", "Academic operating start hour (0-23)", "Used by cooling analysis"],
-  ["operating_end_hour", "Academic operating end hour (0-23)", ""], ["setback_min_fraction", "Cooling setback floor (0-1)", "Minimum fraction of cooling kept when unoccupied"],
+  ["operating_end_hour", "Academic operating end hour (1-24, exclusive)", ""], ["setback_min_fraction", "Cooling setback floor (0-1)", "Minimum fraction of cooling kept when unoccupied"],
 ];
 export default function Settings() {
   const user = getUser(); const admin = isAdmin(user); const qc = useQueryClient();

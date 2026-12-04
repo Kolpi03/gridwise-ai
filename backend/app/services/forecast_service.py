@@ -1,13 +1,16 @@
-"""Run saved models to produce forecasts. Lags are always >= horizon (no leakage); future weather &
-occupancy use a climatology of the last 7 days (stand-in for a weather forecast service)."""
+"""Run saved models to produce forecasts. Lags are always >= horizon (no leakage). Future weather uses a 7-day same-hour
+climatology (stand-in for a weather forecast service); occupancy uses a day-type-aware schedule profile
+(ml/forecasting/exogenous.py, shared with the offline verification in scripts/evaluate_models.py)."""
 import datetime as dt, math
-import joblib, numpy as np, pandas as pd
+import numpy as np, pandas as pd
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from ml.common import MODELS
+from ml.serialization import load_bundle
 from ml.forecasting.constants import FEATURES, ZONES, HORIZONS
+from ml.forecasting.exogenous import OCC_DAYS, WEATHER_DAYS, OccupancyProfile, weather_climatology
 from ml.data_generation.generate import HOLIDAYS
-from ml.renewable.constants import FEATURES as SFEAT
+from ml.renewable.constants import FEATURES as SFEAT, CAPACITY_KW
 from ..models.tables import Forecast, Building, Zone
 from . import common, model_service
 
@@ -16,23 +19,20 @@ _models: dict = {}
 
 
 def load_model(name: str):
-    """joblib bundles are loaded once per process (sklearn/xgboost are imported only when first needed)."""
+    """Model bundles are loaded once per process via the portable loader (see ml/serialization.py)."""
     if name not in _models:
-        _models[name] = joblib.load(MODELS / f"{name}.joblib")
+        _models[name] = load_bundle(MODELS / f"{name}.joblib")
     return _models[name]
 
 
-def _climatology(db, origin, bmap):
-    w = common.weather_frame(db, origin - dt.timedelta(days=7))
-    w["h"] = (pd.to_datetime(w.timestamp) + IST).dt.hour
-    wc = w.groupby("h")[["temperature", "humidity", "cloud_cover", "irradiance"]].mean()
-    o = common.occupancy_frame(db, origin - dt.timedelta(days=7))
-    o["h"] = (pd.to_datetime(o.timestamp) + IST).dt.hour
-    oc = o.groupby(["building_id", "h"]).occupancy.mean()
+def _climatology(db, origin):
+    """Inputs known at the forecast origin: weather climatology per local hour and a day-type-aware occupancy profile."""
+    wc = weather_climatology(common.weather_frame(db, origin - dt.timedelta(days=WEATHER_DAYS)), origin)
+    oc = OccupancyProfile(common.occupancy_frame(db, origin - dt.timedelta(days=OCC_DAYS)), origin, HOLIDAYS)
     return wc, oc
 
 
-def predict_building_frame(hist: pd.DataFrame, bundle, hz: int, steps, origin, wc, oc, bid, zone_type):
+def predict_building_frame(hist: pd.DataFrame, bundle, hz: int, steps, origin, wc, oc: OccupancyProfile, bid, zone_type):
     """hist: hourly y for one building indexed by ts. Returns DataFrame ts, pred."""
     y = hist.set_index("ts").y
     rows = []
@@ -47,7 +47,7 @@ def predict_building_frame(hist: pd.DataFrame, bundle, hz: int, steps, origin, w
         rows.append(dict(ts=T, lag_a=la, lag_b=lb, lag_c=lcv, hour=loc.hour, dow=loc.dayofweek, month=loc.month,
                          is_weekend=int(loc.dayofweek >= 5), is_holiday=int(loc.strftime("%Y-%m-%d") in HOLIDAYS),
                          temperature=wc.temperature.get(loc.hour, 28), humidity=wc.humidity.get(loc.hour, 70),
-                         occupancy=oc.get((bid, loc.hour), 0), zone_code=ZONES[zone_type],
+                         occupancy=oc.at(bid, loc), zone_code=ZONES[zone_type],
                          bld_mean=bundle["bld_mean"].get(bid_code(bid), y.mean())))
     return pd.DataFrame(rows)
 
@@ -65,7 +65,7 @@ def run_forecast(db: Session, horizons=("1_hour", "24_hours", "7_days")):
     for bid, (b, zt) in bmap.items():
         _codes[bid] = b.code
     hf = common.hourly_frame(db, (origin - pd.Timedelta(days=16)).to_pydatetime())
-    wc, oc = _climatology(db, origin.to_pydatetime(), bmap)
+    wc, oc = _climatology(db, origin.to_pydatetime())
     gen = dt.datetime.utcnow()
     for hname in horizons:
         hz = HORIZONS[hname]
@@ -102,14 +102,12 @@ def run_forecast(db: Session, horizons=("1_hour", "24_hours", "7_days")):
 
 def solar_predict(db, origin, steps=range(1, 25)):
     bundle = load_model("solar")
-    w = common.weather_frame(db, (origin - pd.Timedelta(days=7)).to_pydatetime())
-    w["h"] = (pd.to_datetime(w.timestamp) + IST).dt.hour
-    wc = w.groupby("h")[["temperature", "cloud_cover", "irradiance"]].mean()
+    wc = weather_climatology(common.weather_frame(db, (origin - pd.Timedelta(days=WEATHER_DAYS)).to_pydatetime()), origin)
     rows = []
     for k in steps:
         T = origin + pd.Timedelta(hours=k); loc = T + IST
         rows.append(dict(ts=T, irradiance=wc.irradiance.get(loc.hour, 0), cloud_cover=wc.cloud_cover.get(loc.hour, .4),
-                         temperature=wc.temperature.get(loc.hour, 28), hour=loc.hour, doy=loc.dayofyear, capacity_kw=400.0))
+                         temperature=wc.temperature.get(loc.hour, 28), hour=loc.hour, doy=loc.dayofyear, capacity_kw=CAPACITY_KW))
     X = pd.DataFrame(rows)
     p = np.clip(bundle["model"].predict(X[SFEAT]), 0, None); half = 1.2816 * bundle["resid_std"]
     X["pred"] = p; X["lower"] = np.clip(p - half, 0, None); X["upper"] = p + half

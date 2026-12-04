@@ -75,7 +75,7 @@ def forecast(scope: str = Query("campus", pattern="^(campus|zone|building)$"), z
 
 
 @router.get("/forecast/{building_id}")
-def forecast_building(building_id: int, horizon: str = "24_hours", u: User = Depends(current_user), db: Session = Depends(get_db)):
+def forecast_building(building_id: int, horizon: str = Query("24_hours", pattern="^(1_hour|24_hours|7_days)$"), u: User = Depends(current_user), db: Session = Depends(get_db)):
     return forecast("building", None, building_id, horizon, u, db)
 
 
@@ -96,7 +96,7 @@ def a_out(a: Anomaly, b: Building, zt: str):
 
 
 @router.get("/anomalies")
-def anomalies(status: str | None = None, severity: str | None = None, building_id: int | None = None, zone: str | None = None, days: int = Query(30, le=400),
+def anomalies(status: str | None = None, severity: str | None = None, building_id: int | None = None, zone: str | None = None, days: int = Query(30, ge=1, le=400),
               limit: int = Query(50, le=500), offset: int = 0, u: User = Depends(current_user), db: Session = Depends(get_db)):
     now = common.data_now(db)
     q = select(Anomaly, Building, Zone.zone_type).join(Building, Building.id == Anomaly.building_id).join(Zone, Zone.id == Building.zone_id) \
@@ -152,7 +152,7 @@ def anomaly_eval(u: User = Depends(current_user)):
 
 # ---------------- Cooling ----------------
 @router.get("/cooling/overview")
-def cooling_overview(days: int = 14, u: User = Depends(current_user), db: Session = Depends(get_db)):
+def cooling_overview(days: int = Query(14, ge=1, le=90), u: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = cooling_service.analysis(db, days, zone_scope(db, u))
     if u.role == "viewer":
         rows = [r for r in rows if r["zone"] != "Residential"]
@@ -164,7 +164,7 @@ def cooling_overview(days: int = 14, u: User = Depends(current_user), db: Sessio
 
 
 @router.get("/cooling/analysis")
-def cooling_analysis(days: int = 14, zone: str | None = None, u: User = Depends(current_user), db: Session = Depends(get_db)):
+def cooling_analysis(days: int = Query(14, ge=1, le=90), zone: str | None = None, u: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = cooling_service.analysis(db, days, zone_scope(db, u))
     if u.role == "viewer":
         rows = [r for r in rows if r["zone"] != "Residential"]
@@ -194,11 +194,13 @@ def _solar_actual_vs_fc(db, hours=48):
     now = pd.Timestamp(common.data_now(db)).floor("h")
     df = A.frame(db)
     w = common.weather_frame(db, (now - pd.Timedelta(hours=hours + 2)).to_pydatetime())
+    bundle = forecast_service.load_model("solar")
+    if w.empty:  # no weather in the window (e.g. no recent data): nothing to compare, but never a 500
+        return pd.DataFrame(columns=["ts", "kw", "pred"]), bundle["version"]
     w["ts"] = pd.to_datetime(w.timestamp).dt.floor("h")
     wh = w.groupby("ts").agg(irradiance=("irradiance", "mean"), cloud_cover=("cloud_cover", "mean"), temperature=("temperature", "mean")).reset_index()
-    from ml.renewable.constants import FEATURES
-    bundle = forecast_service.load_model("solar")
-    loc = wh.ts + IST; wh["hour"] = loc.dt.hour; wh["doy"] = loc.dt.dayofyear; wh["capacity_kw"] = 400.0
+    from ml.renewable.constants import FEATURES, CAPACITY_KW
+    loc = wh.ts + IST; wh["hour"] = loc.dt.hour; wh["doy"] = loc.dt.dayofyear; wh["capacity_kw"] = CAPACITY_KW
     wh["pred"] = np.clip(bundle["model"].predict(wh[FEATURES]), 0, None)
     q = select(func.sum(RenewableReading.generation_kw).label("kw"), RenewableReading.timestamp).group_by(RenewableReading.timestamp).where(RenewableReading.timestamp >= (now - pd.Timedelta(hours=hours)).to_pydatetime())
     act = pd.read_sql(q, db.get_bind()); act["ts"] = pd.to_datetime(act.timestamp)
@@ -207,7 +209,7 @@ def _solar_actual_vs_fc(db, hours=48):
 
 
 @router.get("/renewable/overview")
-def renewable_overview(days: int = 7, u: User = Depends(current_user), db: Session = Depends(get_db)):
+def renewable_overview(days: int = Query(7, ge=1, le=90), u: User = Depends(current_user), db: Session = Depends(get_db)):
     assets = db.execute(select(RenewableAsset, Building.building_name).join(Building, Building.id == RenewableAsset.building_id)).all()
     now = common.data_now(db)
     rows = pd.read_sql(select(RenewableReading.timestamp, func.sum(RenewableReading.generation_kwh).label("kwh")).group_by(RenewableReading.timestamp)
@@ -347,7 +349,7 @@ def recs(status: str | None = None, type: str | None = None, priority: str | Non
     order = Recommendation.id.desc()
     rows = db.execute(q.order_by(order).limit(limit).offset(offset)).all()
     items = [r_out(r, b, zt) for r, b, zt in rows]
-    items.sort(key=lambda x: {"high": 0, "medium": 1, "low": 2}[x["priority"]])
+    items.sort(key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x["priority"], 3))  # within the page
     return dict(total=total, items=items)
 
 

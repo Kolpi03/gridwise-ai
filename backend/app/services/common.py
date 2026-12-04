@@ -6,8 +6,14 @@ from ..models.tables import EnergyReading, Meter, Building, Zone, Setting, Occup
 
 
 def data_now(db: Session) -> dt.datetime:
-    """The 'current time' of the data set (latest stored reading, UTC naive)."""
-    return db.scalar(select(func.max(EnergyReading.timestamp))) or dt.datetime.utcnow()
+    """The campus 'as-of' time (UTC naive): the MEDIAN over meters of each meter's latest reading.
+    Using the global maximum let a single meter (e.g. one IoT/simulator message stamped with the wall clock) move the
+    whole campus clock past the end of the historical data, which emptied every dashboard window and broke the solar
+    backtest. With the median, the clock only advances once most meters report newer data."""
+    latest = sorted(t for t in db.scalars(select(func.max(EnergyReading.timestamp)).group_by(EnergyReading.meter_id)) if t)
+    if not latest:
+        return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    return latest[(len(latest) - 1) // 2]  # lower median: always an actual reading time
 
 
 def get_setting(db: Session, key: str, default=None, cast=float):

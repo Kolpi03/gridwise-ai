@@ -1,0 +1,247 @@
+{
+  "data": "SIMULATED",
+  "demand": {
+    "1_hour": {
+      "model": "lightgbm",
+      "version": "lightgbm-v1",
+      "checks": {
+        "selected_model_matches": true,
+        "bld_mean_matches": true,
+        "test_metrics_match": true,
+        "val_metrics_match": true,
+        "resid_std_matches": true
+      },
+      "test": {
+        "mae": 0.7735318584685322,
+        "rmse": 1.623557937374416,
+        "mape": 3.62678820618221,
+        "smape": 3.5143668595791926,
+        "r2": 0.9849517725502723
+      },
+      "val": {
+        "mae": 0.6846722090793255,
+        "rmse": 1.3908397636300789,
+        "mape": 3.21406830442309,
+        "smape": 3.1609626660517214,
+        "r2": 0.9881265244450332
+      },
+      "baseline_test": {
+        "mae": 1.3968886310940951,
+        "rmse": 2.702186570157038,
+        "mape": 5.429505066175814,
+        "smape": 5.743929383876874,
+        "r2": 0.958314940397474
+      },
+      "test_operational_serving_inputs": {
+        "mae": 0.7622634797391564,
+        "rmse": 1.6069541108078,
+        "mape": 3.531022872999097,
+        "smape": 3.4391451992417306,
+        "r2": 0.9852579895646615
+      },
+      "test_operational_previous_hour_only_occupancy": {
+        "mae": 0.8190443405317,
+        "rmse": 1.6912636292713354,
+        "mape": 3.811513375618953,
+        "smape": 3.6861974964060114,
+        "r2": 0.9836705189442061
+      },
+      "operational_rmse_change_pct": -1.0226814937979611,
+      "operational_vs_baseline_rmse_pct": 40.531341227322734,
+      "n_test_rows": 12110
+    },
+    "24_hours": {
+      "model": "xgboost",
+      "version": "xgboost-v1",
+      "checks": {
+        "selected_model_matches": true,
+        "bld_mean_matches": true,
+        "test_metrics_match": true,
+        "val_metrics_match": true,
+        "resid_std_matches": true
+      },
+      "test": {
+        "mae": 0.8226440042708357,
+        "rmse": 2.1456483154077866,
+        "mape": 3.9073090761848324,
+        "smape": 3.9142747599640035,
+        "r2": 0.9737174896338606
+      },
+      "val": {
+        "mae": 0.8615068245343913,
+        "rmse": 2.2640952239979577,
+        "mape": 3.920986097995537,
+        "smape": 3.92254153192221,
+        "r2": 0.9685360645372463
+      },
+      "baseline_test": {
+        "mae": 1.3968886310940951,
+        "rmse": 2.702186570157038,
+        "mape": 5.429505066175814,
+        "smape": 5.743929383876874,
+        "r2": 0.958314940397474
+      },
+      "test_operational_serving_inputs": {
+        "mae": 0.7935356571889258,
+        "rmse": 2.1250418991157978,
+        "mape": 3.6472471715950756,
+        "smape": 3.688112304515571,
+        "r2": 0.9742198904121371
+      },
+      "test_operational_previous_hour_only_occupancy": {
+        "mae": 1.1365885386805767,
+        "rmse": 3.30461392259684,
+        "mape": 5.112923295465124,
+        "smape": 4.728231466297958,
+        "r2": 0.9376564941574518
+      },
+      "operational_rmse_change_pct": -0.9603818176546097,
+      "operational_vs_baseline_rmse_pct": 21.358431627750228,
+      "n_test_rows": 12110
+    },
+    "7_days": {
+      "model": "xgboost",
+      "version": "xgboost-v1",
+      "checks": {
+        "selected_model_matches": true,
+        "bld_mean_matches": true,
+        "test_metrics_match": true,
+        "val_metrics_match": true,
+        "resid_std_matches": true
+      },
+      "test": {
+        "mae": 0.9167575145113479,
+        "rmse": 2.7949747684831845,
+        "mape": 3.9329523300889337,
+        "smape": 4.071918211250653,
+        "r2": 0.9554030100007309
+      },
+      "val": {
+        "mae": 0.8752269194813005,
+        "rmse": 2.6170325578211955,
+        "mape": 3.8957595612008893,
+        "smape": 3.938355148031933,
+        "r2": 0.9579620125053769
+      },
+      "baseline_test": {
+        "mae": 1.3800856926602636,
+        "rmse": 2.6863672290470118,
+        "mape": 5.376636946206062,
+        "smape": 5.680239358832264,
+        "r2": 0.9588015832827365
+      },
+      "test_operational_serving_inputs": {
+        "mae": 0.9056700482691821,
+        "rmse": 2.801639846374211,
+        "mape": 3.76867927835511,
+        "smape": 3.9363140333118434,
+        "r2": 0.9551900586516441
+      },
+      "test_operational_previous_hour_only_occupancy": {
+        "mae": 0.9415018008124229,
+        "rmse": 2.8264061820195727,
+        "mape": 3.909860875047602,
+        "smape": 4.062254662512541,
+        "r2": 0.9543943223714879
+      },
+      "operational_rmse_change_pct": 0.23846647798697607,
+      "operational_vs_baseline_rmse_pct": -4.291022317454796,
+      "n_test_rows": 12110
+    }
+  },
+  "solar": {
+    "model": "solar-random_forest-v1",
+    "checks": {
+      "selected_model_matches": true,
+      "test_metrics_match": true,
+      "val_metrics_match": true,
+      "resid_std_matches": true
+    },
+    "test": {
+      "mae": 0.8599061064289806,
+      "rmse": 1.6045586946529722,
+      "mape": 1.3146630091661182,
+      "smape": 0.689395858168179,
+      "r2": 0.9997093965181542
+    },
+    "val": {
+      "mae": 0.7627669336939059,
+      "rmse": 1.5462856842019375,
+      "mape": 1.1245255163022807,
+      "smape": 0.6149317046438554,
+      "r2": 0.9997214124806958
+    },
+    "test_daylight_only": {
+      "mae": 1.6347665539803675,
+      "rmse": 2.2123710332896396,
+      "mape": 1.3146630091661153,
+      "smape": 1.3106097083856567,
+      "r2": 0.9992964373505274
+    },
+    "baseline_test": {
+      "mae": 6.000363266369753,
+      "rmse": 11.982259320063815,
+      "mape": 7.403190172412274,
+      "smape": 3.955786811084509,
+      "r2": 0.9837943287018548
+    },
+    "test_operational_climatology_weather": {
+      "mae": 6.766571791218406,
+      "rmse": 12.90612308824823,
+      "mape": 8.41045230230946,
+      "smape": 4.379360350767236,
+      "r2": 0.981198989040574
+    },
+    "note": "smape is undefined-ish at night (0 vs tiny predictions); use MAE/RMSE or daylight-only metrics."
+  },
+  "anomaly": {
+    "checks": {
+      "overall_matches_report": true
+    },
+    "overall": {
+      "precision": 0.9612244897959183,
+      "recall": 0.9438877755511023,
+      "f1": 0.9524772497472194,
+      "tp": 471,
+      "fp": 19,
+      "fn": 28,
+      "tn": 75082
+    },
+    "standalone": {
+      "seasonal_robust_zscore": {
+        "precision": 0.9612244897959183,
+        "recall": 0.9438877755511023,
+        "f1": 0.9524772497472194,
+        "tp": 471,
+        "fp": 19,
+        "fn": 28,
+        "tn": 75082
+      },
+      "rolling_mean_jump": {
+        "precision": 1.0,
+        "recall": 0.31462925851703405,
+        "f1": 0.47865853658536583,
+        "tp": 157,
+        "fp": 0,
+        "fn": 342,
+        "tn": 75101
+      },
+      "isolation_forest": {
+        "precision": 1.0,
+        "recall": 0.591182364729459,
+        "f1": 0.7430730478589421,
+        "tp": 295,
+        "fp": 0,
+        "fn": 204,
+        "tn": 75101
+      }
+    },
+    "unique_contribution": {
+      "rolling_mean_jump_only": 0,
+      "isolation_forest_only": 0
+    },
+    "label_rate": 0.006600529100529101,
+    "hours": 75600,
+    "note": "In-sample: thresholds were chosen on the same simulated data they are scored on; labels are injected anomalies."
+  }
+}

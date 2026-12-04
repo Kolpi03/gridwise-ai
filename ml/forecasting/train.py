@@ -1,12 +1,13 @@
 """Demand forecasting: baseline vs LinearRegression / RandomForest / XGBoost / LightGBM.
 Time-ordered split (no shuffling). Lags are always >= horizon, so no future leakage."""
 import json, datetime as dt
-import numpy as np, pandas as pd, joblib
+import numpy as np, pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
 from lightgbm import LGBMRegressor
-from ml.common import load_readings, load_buildings, metrics, MODELS, REPORTS
+from ml.common import load_readings, metrics, MODELS, REPORTS
+from ml.serialization import dump_bundle
 
 from ml.forecasting.constants import HORIZONS, SEED, FEATURES, ZONES  # noqa: E402
 
@@ -25,14 +26,22 @@ def split_bounds(ts, train=.67, val=.17):
     return a, b
 
 
+def lag_hours(horizon):
+    """Lags (hours) used for a horizon: last value known at the origin, one day earlier, and one week earlier."""
+    return horizon, horizon + 24, 168 if horizon < 168 else horizon + 168
+
+
 def make_features(h, horizon, bld_mean):
-    """Row for target time T uses y[T-horizon] (last known at forecast origin) and older."""
+    """Row for target time T uses y[T-horizon] (last known at forecast origin) and older.
+    Lags are looked up by TIMESTAMP (not row position), so gaps in a meter's history yield NaN (row dropped) instead of
+    silently using the wrong hour - the same semantics as serving (forecast_service.predict_building_frame)."""
     out = []
+    la, lb, lc = lag_hours(horizon)
     for b, g in h.groupby("building_id", sort=False):
         g = g.copy()
-        g["lag_a"] = g.y.shift(horizon)
-        g["lag_b"] = g.y.shift(horizon + 24)
-        g["lag_c"] = g.y.shift(168 if horizon <= 168 and horizon < 168 else horizon + 168)
+        y = g.set_index("ts").y
+        for col, k in (("lag_a", la), ("lag_b", lb), ("lag_c", lc)):
+            g[col] = y.shift(k, freq="h").reindex(y.index).to_numpy()
         out.append(g)
     f = pd.concat(out)
     local = f.ts + pd.Timedelta(hours=5, minutes=30)
@@ -86,7 +95,7 @@ def train_all(df=None, version="v1"):
         res["selected_by_validation_rmse"] = best
         res["improvement_vs_baseline_rmse_pct"] = float(
             (1 - res[best]["rmse"] / res["baseline_hourly_average"]["rmse"]) * 100)
-        joblib.dump(dict(model=fitted[best], name=best, horizon=hz, features=FEATURES,
+        dump_bundle(dict(model=fitted[best], name=best, horizon=hz, features=FEATURES,
                          bld_mean=bld_mean, resid_std=res[best]["resid_std"], version=f"{best}-{version}"),
                     MODELS / f"demand_{name}.joblib")
         report["horizons"][name] = res

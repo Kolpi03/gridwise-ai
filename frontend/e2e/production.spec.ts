@@ -1,13 +1,15 @@
-// Production verification against the deployed site. Read-only: no approvals, no status changes.
-// Run: cd frontend && E2E_BASE_URL=https://gridwise-ai-xi.vercel.app npx playwright test e2e/production.spec.ts
+// Verification against YOUR deployed site. Read-only: no approvals, no status changes.
+// Run: cd frontend && E2E_BASE_URL=https://<your-frontend> E2E_API_URL=https://<your-api> npx playwright test e2e/production.spec.ts
+// The whole file is skipped unless both URLs are set, so a plain `npx playwright test` never contacts a remote deployment.
 // Authenticated tests need E2E_EMAIL / E2E_PASSWORD (environment or gitignored frontend/.env.e2e) and are skipped otherwise.
 import { test, expect, Page } from "@playwright/test";
 import { loadE2eEnv } from "./env";
 loadE2eEnv();
-const SITE = process.env.E2E_BASE_URL || "https://gridwise-ai-xi.vercel.app";
-const API = process.env.E2E_API_URL || "https://gridwise-api-9ypw.onrender.com";
+const SITE = (process.env.E2E_BASE_URL || "").replace(/\/+$/, "");
+const API = (process.env.E2E_API_URL || "").replace(/\/+$/, "");
 const HAVE = !!(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);
-test.use({ baseURL: SITE });
+test.skip(!SITE || !API || /localhost|127\.0\.0\.1/.test(SITE), "deployment checks need E2E_BASE_URL and E2E_API_URL of a remote deployment");
+test.use({ baseURL: SITE || undefined });
 test.setTimeout(120_000);
 test.describe.configure({ retries: 0 });   // no retries: any flakiness must be visible
 

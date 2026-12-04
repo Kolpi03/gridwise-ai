@@ -38,7 +38,7 @@ def test_login_works_for_bootstrapped_admin(tmp_path):
     assert run(db, GRIDWISE_ADMIN_EMAIL="owner@example.org", GRIDWISE_ADMIN_PASSWORD=PW).returncode == 0
     code = f"""
 import os
-os.environ['DATABASE_URL']='sqlite:///{db}'; os.environ['SECRET_KEY']='t'
+os.environ['DATABASE_URL']='sqlite:///{db.as_posix()}'; os.environ['SECRET_KEY']='t'
 from fastapi.testclient import TestClient
 from backend.app.main import app
 c = TestClient(app)
@@ -95,14 +95,25 @@ def test_seed_marker_prevents_duplicates_and_resets_partial(client):
         assert db.scalar(select(func.count()).select_from(Zone)) == before   # re-running never duplicates
 
 
-def test_cors_allows_production_frontend_only(client):
-    ok = client.options("/api/auth/login", headers={"Origin": "https://gridwise-ai-xi.vercel.app", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
-    assert ok.headers.get("access-control-allow-origin") == "https://gridwise-ai-xi.vercel.app"
-    bad = client.options("/api/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
-    assert "access-control-allow-origin" not in bad.headers
+def test_cors_allows_configured_frontend_only(client):
+    from backend.app.core.config import settings
+    ok = client.options("/api/auth/login", headers={"Origin": settings.FRONTEND_URL, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+    assert ok.headers.get("access-control-allow-origin") == settings.FRONTEND_URL
+    for origin in ("https://evil.example", "https://gridwise-ai-attacker.vercel.app"):   # no wildcard preview pattern unless configured
+        bad = client.options("/api/auth/login", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert "access-control-allow-origin" not in bad.headers
 
 
 def test_protected_endpoints_require_auth(client):
     for p in ("/api/zones", "/api/energy/overview", "/api/users", "/api/anomalies"):
         assert client.get(p).status_code == 401
     assert client.get("/api/health").status_code == 200
+
+
+def test_production_refuses_default_or_short_secret_key(tmp_path):
+    for secret in ("dev-insecure-change-me", "short-but-not-default"):
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("GRIDWISE_", "SEED_", "ENVIRONMENT", "DATABASE_URL"))}
+        e.update(DATABASE_URL="postgresql://u:pw@127.0.0.1:1/x", SECRET_KEY=secret, ENVIRONMENT="production", PYTHONPATH=str(ROOT))
+        r = subprocess.run([sys.executable, "-m", "backend.app.bootstrap"], cwd=ROOT, env=e, capture_output=True, text=True, timeout=120)
+        assert r.returncode != 0 and "SECRET_KEY of at least 32 characters" in r.stderr
+        assert secret not in r.stderr                                              # the value itself is never echoed

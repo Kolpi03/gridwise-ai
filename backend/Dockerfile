@@ -12,6 +12,9 @@ COPY scripts scripts
 COPY alembic.ini .
 # Trained model artifacts (ml/models/*.joblib) are committed; the dataset is regenerated reproducibly:
 RUN python scripts/generate_data.py
+# run as an unprivileged user (the app only needs read access to the code, models and simulated dataset)
+RUN useradd --create-home --uid 10001 gridwise
+USER gridwise
 EXPOSE 8000
 # bootstrap (migrate -> first admin -> optional simulated seed) runs as a separate short-lived process so its memory is freed before the API starts
 CMD ["sh", "-c", "python -m backend.app.bootstrap && exec uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

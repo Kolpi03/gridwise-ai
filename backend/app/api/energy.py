@@ -147,7 +147,7 @@ def zone_dashboard(zone_type: str, days: int = Query(30, ge=1, le=120), u: User 
     sc = zone_scope(db, u)
     if sc is not None:
         z = db.scalar(select(Zone).where(Zone.zone_type == zt))
-        if z.id not in sc:
+        if not z or z.id not in sc:
             raise HTTPException(403, "Zone outside your authorisation")
     df, s, e = _f(db, u, days, zt, None, None, None, None, None, building_level=True)
     restricted = u.role == "viewer" and zt == "Residential"

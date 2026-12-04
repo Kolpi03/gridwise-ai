@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+import threading, time
+from collections import defaultdict, deque
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from ..core.config import settings
 from ..core.db import get_db
 from ..core.deps import current_user, require, audit, ADMIN
 from ..core.security import hash_password, verify_password, create_token
@@ -29,12 +32,36 @@ def user_out(u: User):
                 is_active=u.is_active, created_at=u.created_at.isoformat())
 
 
+# In-process brute-force throttle per (client IP, email). Single-process only: behind several workers/instances use a
+# shared store (e.g. Redis) or a reverse-proxy rate limit instead.
+_failures: dict[tuple, deque] = defaultdict(deque)
+_failures_lock = threading.Lock()
+_DUMMY_HASH = hash_password("timing-equaliser-not-a-real-password")  # verified against for unknown emails
+
+
+def _recent_failures(key) -> deque:
+    q = _failures[key]
+    while q and time.monotonic() - q[0] > settings.LOGIN_WINDOW_SECONDS:
+        q.popleft()
+    return q
+
+
 @router.post("/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == body.email.lower()))
-    if not u or not u.is_active or not verify_password(body.password, u.password_hash):
-        audit(db, u.id if u else None, "login_failed", "user", body.email); db.commit()
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    email = body.email.lower()
+    key = (request.client.host if request.client else "?", email)
+    with _failures_lock:
+        if len(_recent_failures(key)) >= settings.LOGIN_MAX_FAILURES:
+            raise HTTPException(429, "Too many failed login attempts. Try again later.")
+    u = db.scalar(select(User).where(User.email == email))
+    ok = verify_password(body.password, u.password_hash if u else _DUMMY_HASH)  # same bcrypt cost whether or not the user exists
+    if not u or not u.is_active or not ok:
+        with _failures_lock:
+            _recent_failures(key).append(time.monotonic())
+        audit(db, u.id if u else None, "login_failed", "user", email); db.commit()
         raise HTTPException(401, "Invalid email or password")
+    with _failures_lock:
+        _failures.pop(key, None)
     audit(db, u.id, "login", "user", u.id); db.commit()
     return dict(access_token=create_token(str(u.id), u.role), token_type="bearer", user=user_out(u))
 

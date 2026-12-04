@@ -1,6 +1,6 @@
 // GRIDWISE AI - silent demonstration recorder (Playwright video, no audio).
 // Local:      BASE_URL=http://localhost:3000 node e2e/record-demo.mjs
-// Production: BASE_URL=https://gridwise-ai-xi.vercel.app E2E_EMAIL=... E2E_PASSWORD=... node e2e/record-demo.mjs
+// Deployed:   BASE_URL=https://<your-frontend> E2E_EMAIL=... E2E_PASSWORD=... node e2e/record-demo.mjs
 // Drives the REAL running application with real mouse movement and clicks. Data shown is SIMULATED.
 import { chromium } from "@playwright/test";
 import fs from "node:fs";

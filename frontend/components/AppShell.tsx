@@ -68,7 +68,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur lg:px-8">
           <div className="flex items-center gap-3">
-            <button className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu"><Menu className="h-5 w-5" /></button>
+            <button className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open}><Menu className="h-5 w-5" /></button>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-800" data-testid="sim-banner"><Activity className="h-3.5 w-3.5" />SIMULATED DEMONSTRATION DATA · not measured NIT Rourkela energy data</span>
           </div>
           <div className="flex items-center gap-3 text-xs text-ink2">

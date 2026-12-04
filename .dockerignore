@@ -1,0 +1,19 @@
+# Keep the build context small and free of local state/secrets (the Dockerfile copies only what the API needs).
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+data/synthetic
+data/processed
+frontend
+demo
+docs
+tests

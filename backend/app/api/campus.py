@@ -33,8 +33,8 @@ class BuildingPatch(BaseModel):
     floor_area: float | None = Field(None, gt=0)
     capacity: int | None = Field(None, ge=0)
     zone_id: int | None = None
-    location_latitude: float | None = None
-    location_longitude: float | None = None
+    location_latitude: float | None = Field(None, ge=-90, le=90)
+    location_longitude: float | None = Field(None, ge=-180, le=180)
     is_active: bool | None = None
 
 

@@ -30,6 +30,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     throw new ApiError(`Cannot reach the GRIDWISE API (${API}). Check that the backend is running and NEXT_PUBLIC_API_URL is set.`, 0);
   }
   if (res.status === 401 && t && !path.includes("/auth/login")) {
+    // Outside React (no router here): a full navigation also drops all cached query data of the expired session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     clearSession(); if (typeof window !== "undefined") window.location.href = "/login";
   }
   if (!res.ok) {
